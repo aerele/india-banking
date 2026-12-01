@@ -112,24 +112,39 @@ class IndiaBankingConnector(Document):
 		)
 
 	def enable_payment_entry_reposting(self):
-		if self.auto_update_posting_date_as_payment_date:
+		if not self.auto_update_posting_date_as_payment_date:
+			return
+
+		if frappe.get_meta("Accounts Settings").has_field("repost_allowed_types"):
+			if not frappe.db.exists(
+				"Repost Allowed Types",
+				{
+					"parent": "Accounts Settings",
+					"document_type": "Payment Entry",
+				},
+			):
+				doc = frappe.get_single("Accounts Settings")
+				doc.append(
+					"repost_allowed_types",
+					{
+						"document_type": "Payment Entry",
+					},
+				)
+				doc.save(ignore_permissions=True)
+		elif frappe.db.exists("DocType", "Repost Accounting Ledger Settings"):
+			row = {"document_type": "Payment Entry"}
+			if frappe.get_meta("Repost Allowed Types").has_field("allowed"):
+				row["allowed"] = 1
 			if not frappe.db.exists(
 				"Repost Allowed Types",
 				{
 					"parent": "Repost Accounting Ledger Settings",
-					"document_type": "Payment Entry",
-					"allowed": 1,
+					**row,
 				},
 			):
 				doc = frappe.get_single("Repost Accounting Ledger Settings")
-				doc.append(
-					"allowed_types",
-					{
-						"document_type": "Payment Entry",
-						"allowed": 1,
-					},
-				)
-				doc.save()
+				doc.append("allowed_types", row)
+				doc.save(ignore_permissions=True)
 
 	def validate_credentials(self):
 		for field in ["url", "api_key"]:
@@ -399,10 +414,12 @@ class IndiaBankingConnector(Document):
 									"payment_initiated": 1,
 								},
 							)
-							if summary.payment_entry:
+							for pe_name in self._get_summary_payment_entries(
+								payment_order, summary
+							):
 								frappe.db.set_value(
 									"Payment Entry",
-									summary.payment_entry,
+									pe_name,
 									{
 										"reference_no": status_details.utr_number,
 										"reference_date": summary.payment_date,
@@ -655,6 +672,94 @@ class IndiaBankingConnector(Document):
 				msg=_("Invalid Request: Check API Log"),
 			)
 
+	def _get_summary_payment_entries(self, payment_order, summary) -> list[str]:
+		payment_entries = []
+
+		def _add(pe_name):
+			if pe_name and pe_name not in payment_entries:
+				payment_entries.append(pe_name)
+
+		_add(summary.get("payment_entry"))
+		if summary.get("reference_doctype") == "Payment Entry":
+			_add(summary.get("reference_name"))
+
+		summary_refs_raw = summary.get("summary_references")
+		if summary_refs_raw:
+			try:
+				summary_ref_names = (
+					ast.literal_eval(summary_refs_raw)
+					if isinstance(summary_refs_raw, str)
+					else list(summary_refs_raw)
+				)
+			except Exception:
+				summary_ref_names = []
+
+			if summary_ref_names:
+				ref_by_name = {
+					ref.name: ref for ref in (payment_order.get("references") or []) if ref.get("name")
+				}
+				missing_refs = [name for name in summary_ref_names if name not in ref_by_name]
+				if missing_refs:
+					for row in frappe.get_all(
+						"Payment Order Reference",
+						filters={"name": ["in", missing_refs]},
+						fields=["name", "payment_entry", "reference_doctype", "reference_name"],
+					):
+						ref_by_name[row.name] = row
+
+				for ref_name in summary_ref_names:
+					ref = ref_by_name.get(ref_name)
+					if not ref:
+						continue
+					_add(ref.get("payment_entry"))
+					if ref.get("reference_doctype") == "Payment Entry":
+						_add(ref.get("reference_name"))
+
+		return payment_entries
+
+	def submit_completed_payment_entries(self, payment_order):
+		submitted_entries = set()
+		for summary in payment_order.get("summary") or []:
+			if summary.get("payment_status") != "Processed":
+				continue
+
+			for pe_name in self._get_summary_payment_entries(payment_order, summary):
+				if pe_name in submitted_entries:
+					continue
+
+				savepoint = "before_submit_payment_entry"
+				frappe.db.savepoint(savepoint)
+				try:
+					pe_doc = frappe.get_doc("Payment Entry", pe_name)
+					if pe_doc.docstatus != 0:
+						frappe.db.release_savepoint(savepoint)
+						continue
+
+					if summary.get("reference_number"):
+						pe_doc.reference_no = summary.get("reference_number")
+					elif not pe_doc.reference_no:
+						pe_doc.reference_no = payment_order.name
+
+					if summary.get("payment_date"):
+						pe_doc.reference_date = summary.get("payment_date")
+						if self.get("auto_update_posting_date_as_payment_date"):
+							pe_doc.posting_date = summary.get("payment_date")
+					elif not pe_doc.reference_date:
+						pe_doc.reference_date = payment_order.get("posting_date") or getdate()
+
+					pe_doc.flags.ignore_permissions = True
+					pe_doc.submit()
+					submitted_entries.add(pe_name)
+					frappe.db.release_savepoint(savepoint)
+				except Exception:
+					frappe.db.rollback(save_point=savepoint)
+					frappe.log_error(
+						title="Payment Entry Submit Failed",
+						message=(
+							"Could not submit Payment Entry {0} for Payment Order {1}.\n\n{2}"
+						).format(pe_name, payment_order.name, frappe.get_traceback()),
+					)
+
 	def update_payment_status(self, payment_order):
 		payment_order.reload()
 
@@ -666,40 +771,34 @@ class IndiaBankingConnector(Document):
 			failed_count = status_counts["Failed"]
 			rejected_count = status_counts["Rejected"]
 			initiated_count = status_counts["Initiated"]
+			total_count = len(payment_order.summary)
 
-			if initiated_count == len(payment_order.summary):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Initiated"
-				)
-			elif success_count == len(payment_order.summary):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Approved"
-				)
-
-			elif failed_count == len(payment_order.summary):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Failed"
-				)
-			elif rejected_count == len(payment_order.summary):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Rejected"
-				)
-			elif failed_count + rejected_count == len(payment_order.summary):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Failed"
-				)
+			new_status = None
+			if initiated_count == total_count:
+				new_status = "Initiated"
+			elif success_count == total_count:
+				new_status = "Approved"
+			elif failed_count == total_count:
+				new_status = "Failed"
+			elif rejected_count == total_count:
+				new_status = "Rejected"
+			elif failed_count + rejected_count == total_count:
+				new_status = "Failed"
 			elif (
 				success_count > 0
-				and success_count + failed_count + rejected_count
-				== len(payment_order.summary)
+				and success_count + failed_count + rejected_count == total_count
 			):
-				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Partially Approved"
-				)
+				new_status = "Partially Approved"
 			elif initiated_count > 0:
+				new_status = "Partially Initiated"
+
+			if new_status:
 				frappe.db.set_value(
-					"Payment Order", payment_order.name, "status", "Partially Initiated"
+					"Payment Order", payment_order.name, "status", new_status
 				)
+
+			if new_status in ("Approved", "Partially Approved"):
+				self.submit_completed_payment_entries(payment_order)
 		except Exception:
 			frappe.log_error(
 				title="Payment Order Status Update Error",

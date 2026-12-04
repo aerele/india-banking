@@ -112,6 +112,7 @@
    "columns": 2,
    "fieldname": "bank_account",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Bank Account",
    "options": "Bank Account",
    "read_only": 1,
@@ -209,10 +210,12 @@
    "options": "Email"
   },
   {
+   "columns": 1,
    "fetch_from": "bank_account.branch_code",
    "fetch_if_empty": 1,
    "fieldname": "branch_code",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "Branch Code"
   },
   {
@@ -223,10 +226,12 @@
    "label": "Account Name"
   },
   {
+   "columns": 2,
    "fetch_from": "bank_account.bank_account_no",
    "fetch_if_empty": 1,
    "fieldname": "bank_account_no",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "Bank Account No",
    "read_only": 1
   },

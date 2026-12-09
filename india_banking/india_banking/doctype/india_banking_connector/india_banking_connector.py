@@ -797,7 +797,7 @@ class IndiaBankingConnector(Document):
 					"Payment Order", payment_order.name, "status", new_status
 				)
 
-			if new_status in ("Approved", "Partially Approved"):
+			if success_count > 0:
 				self.submit_completed_payment_entries(payment_order)
 		except Exception:
 			frappe.log_error(

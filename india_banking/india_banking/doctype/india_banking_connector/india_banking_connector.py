@@ -737,15 +737,19 @@ class IndiaBankingConnector(Document):
 
 					if summary.get("reference_number"):
 						pe_doc.reference_no = summary.get("reference_number")
-					elif not pe_doc.reference_no:
-						pe_doc.reference_no = payment_order.name
+						submission_date = summary.get("payment_date") or getdate()
+						pe_doc.posting_date = submission_date
+						pe_doc.reference_date = submission_date
+					else:
+						if not pe_doc.reference_no:
+							pe_doc.reference_no = payment_order.name
 
-					if summary.get("payment_date"):
-						pe_doc.reference_date = summary.get("payment_date")
-						if self.get("auto_update_posting_date_as_payment_date"):
-							pe_doc.posting_date = summary.get("payment_date")
-					elif not pe_doc.reference_date:
-						pe_doc.reference_date = payment_order.get("posting_date") or getdate()
+						if summary.get("payment_date"):
+							pe_doc.reference_date = summary.get("payment_date")
+							if self.get("auto_update_posting_date_as_payment_date"):
+								pe_doc.posting_date = summary.get("payment_date")
+						elif not pe_doc.reference_date:
+							pe_doc.reference_date = payment_order.get("posting_date") or getdate()
 
 					pe_doc.flags.ignore_permissions = True
 					pe_doc.submit()

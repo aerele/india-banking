@@ -8,6 +8,7 @@
   "basic_configuration_section",
   "summarise_payment_based_on",
   "use_payment_order_date_as_payment_entry_date",
+ "submit_payment_entry_on_utr",
   "allow_future_date_payment_order",
   "allow_direct_payment_entry_from_payment_request",
   "column_break_sstt",
@@ -65,6 +66,13 @@
    "fieldname": "use_payment_order_date_as_payment_entry_date",
    "fieldtype": "Check",
    "label": "Use Payment Order Date for Payment Entry"
+  },
+  {
+   "default": "0",
+   "description": "If enabled, Payment Entry will remain in Draft until UTR is received.",
+   "fieldname": "submit_payment_entry_on_utr",
+   "fieldtype": "Check",
+   "label": "Submit Payment Entry on UTR"
   },
   {
    "default": "0",

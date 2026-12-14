@@ -267,7 +267,15 @@ def make_payment_entries(docname):
 			group_by_invoices(pe)
 
 			pe.insert(ignore_permissions=True, ignore_mandatory=True)
-			pe.submit()
+			submit_on_utr = frappe.db.get_value(
+				"India Banking Connector",
+				{"bank_account": payment_order_doc.company_bank_account},
+				"submit_payment_entry_on_utr",
+			) or frappe.db.get_single_value(
+				"India Banking Settings", "submit_payment_entry_on_utr"
+			)
+			if not submit_on_utr:
+				pe.submit()
 
 			# add payment entry reference in summary row
 			frappe.db.set_value(

@@ -19,24 +19,63 @@ def cancel_pending_payments(data):
 		data = parse_json(data)
 
 	success_count = 0
-	for d in data:
-		d = parse_json(d)
-		if d.row_name:
-			if d.status == "Failed":
-				frappe.db.set_value(
-					"Payment Order Summary",
-					d.row_name,
-					{"payment_status": "Failed", "payment_initiated": 1},
-				)
+	frappe.flags.cancelling_from_payment_order = True
+	try:
+		for d in data:
+			d = parse_json(d)
+			if d.row_name:
+				if d.status == "Failed":
+					frappe.db.set_value(
+						"Payment Order Summary",
+						d.row_name,
+						{"payment_status": "Failed", "payment_initiated": 1},
+					)
 
-				if d.payment_entry:
-					payment_entry_doc = frappe.get_doc("Payment Entry", d.payment_entry)
-					if payment_entry_doc.docstatus == 1:
-						payment_entry_doc.cancel()
+					if d.payment_entry:
+						payment_entry_doc = frappe.get_doc("Payment Entry", d.payment_entry)
+						if payment_entry_doc.docstatus == 1:
+							payment_entry_doc.cancel()
 
-				process_payment_requests(d.row_name)
+						po_name, summary_message = frappe.db.get_value(
+							"Payment Order Summary", d.row_name, ["parent", "message"]
+						) or (None, None)
+						po_name = d.get("payment_order") or po_name
+						reason = (summary_message or "").strip()
+						remark = f"Cancelled from Payment Order {po_name}" + (
+							f" - {reason}" if reason else ""
+						)
+						frappe.db.set_value(
+							"Payment Entry",
+							payment_entry_doc.name,
+							{"custom_remarks": 1, "remarks": remark},
+						)
 
-				success_count += 1
+						payment_demand = (
+							payment_entry_doc.get("custom_payment_demand_reference")
+							or payment_entry_doc.get("custom_reference_payment_demand")
+							or payment_entry_doc.get("reference_payment_demand")
+						)
+						if payment_demand and frappe.db.exists("Payment Demand", payment_demand):
+							pd_doc = frappe.get_doc("Payment Demand", payment_demand)
+							if pd_doc.docstatus == 1:
+								pd_doc.flags.ignore_permissions = True
+								pd_doc.flags.ignore_links = True
+								pd_doc.cancel()
+								pd_updates = {"remarks": remark}
+								if pd_doc.meta.has_field("workflow_state"):
+									pd_updates["workflow_state"] = "Cancelled"
+								frappe.db.set_value(
+									"Payment Demand",
+									payment_demand,
+									pd_updates,
+									update_modified=True,
+								)
+
+					process_payment_requests(d.row_name)
+
+					success_count += 1
+	finally:
+		frappe.flags.cancelling_from_payment_order = False
 	if success_count:
 		frappe.msgprint(_(f"{success_count} payment(s) updated"))
 

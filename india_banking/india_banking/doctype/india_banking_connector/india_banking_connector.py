@@ -519,7 +519,9 @@ class IndiaBankingConnector(Document):
 		message_count = len(frappe.get_message_log())
 		try:
 			if payment_entry_name:
-				self.cancel_failed_payment_entry(payment_entry_name)
+				self.cancel_failed_payment_entry(
+					payment_entry_name, payment_order, summary
+				)
 
 			if self.auto_cancel_failed_payment_requests:
 				self.process_bank_payment_requests(payment_order, summary)
@@ -542,16 +544,67 @@ class IndiaBankingConnector(Document):
 		else:
 			frappe.db.release_savepoint(savepoint)
 
-	def cancel_failed_payment_entry(self, payment_entry_name):
+	def cancel_failed_payment_entry(
+		self, payment_entry_name, payment_order=None, summary=None
+	):
 		payment_entry_doc = frappe.get_doc("Payment Entry", payment_entry_name)
-		if payment_entry_doc.docstatus != 1:
+		if payment_entry_doc.docstatus == 2:
 			return
 
-		payment_entry_doc.flags.from_bank_failure = True
-		try:
-			payment_entry_doc.cancel()
-		finally:
-			payment_entry_doc.flags.pop("from_bank_failure", None)
+		if payment_entry_doc.docstatus == 1:
+			payment_entry_doc.flags.from_bank_failure = True
+			frappe.flags.cancelling_from_payment_order = True
+			try:
+				payment_entry_doc.cancel()
+			finally:
+				payment_entry_doc.flags.pop("from_bank_failure", None)
+				frappe.flags.cancelling_from_payment_order = False
+		elif payment_entry_doc.docstatus == 0:
+			frappe.db.set_value(
+				"Payment Entry", payment_entry_doc.name, "docstatus", 2
+			)
+
+		po_name = payment_order.name if payment_order else (
+			summary.parent if summary else ""
+		)
+		summary_message = ""
+		if summary:
+			summary_message = (
+				summary.get("message")
+				or frappe.db.get_value(
+					"Payment Order Summary", summary.name, "message"
+				)
+				or ""
+			).strip()
+		remark = f"Cancelled from Payment Order {po_name}" + (
+			f" - {summary_message}" if summary_message else ""
+		)
+		frappe.db.set_value(
+			"Payment Entry",
+			payment_entry_doc.name,
+			{"custom_remarks": 1, "remarks": remark},
+		)
+
+		payment_demand = (
+			payment_entry_doc.get("custom_payment_demand_reference")
+			or payment_entry_doc.get("custom_reference_payment_demand")
+			or payment_entry_doc.get("reference_payment_demand")
+		)
+		if payment_demand and frappe.db.exists("Payment Demand", payment_demand):
+			pd_doc = frappe.get_doc("Payment Demand", payment_demand)
+			if pd_doc.docstatus == 1:
+				pd_doc.flags.ignore_permissions = True
+				pd_doc.flags.ignore_links = True
+				pd_doc.cancel()
+				pd_updates = {"remarks": remark}
+				if pd_doc.meta.has_field("workflow_state"):
+					pd_updates["workflow_state"] = "Cancelled"
+				frappe.db.set_value(
+					"Payment Demand",
+					payment_demand,
+					pd_updates,
+					update_modified=True,
+				)
 
 	def show_status_count(self, status_count_map):
 		msg = ""

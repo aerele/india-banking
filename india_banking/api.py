@@ -44,33 +44,32 @@ def get_standard_bank():
 
 @frappe.whitelist()
 def get_connected_bank_accounts():
-	connected_bank_details = []
+	frappe.has_permission("Bank Account", "read", throw=True)
 
-	IBC = DocType("India Banking Connector")
-	BA = DocType("Bank Account")
-
+	connector = DocType("India Banking Connector")
+	bank_account = DocType("Bank Account")
+	connected_accounts = frappe.qb.from_(connector).select(connector.bank_account)
 	connected_banks = (
-		frappe.qb.from_(IBC)
-		.join(BA)
-		.on(BA.name == IBC.bank_account)
-		.select(
-			BA.name.as_("name"),
-			BA.account_name,
-			BA.bank_account_no.as_("account_number"),
-			BA.bank.as_("bank_name"),
-			BA.branch_code,
+		frappe.qb.get_query(
+			"Bank Account",
+			fields=["name", "account_name", "bank", "branch_code"],
+			ignore_permissions=False,
 		)
-	).run(as_dict=True)
+		.where(bank_account.name.isin(connected_accounts))
+		.run(as_dict=True)
+	)
 
 	for row in connected_banks:
-		colors = BANK_CARD_COLORS.get(row.bank_name, ["#1a1a2e", "#ffffff"])
+		bank_name = row.pop("bank", None)
+		colors = BANK_CARD_COLORS.get(bank_name, ["#1a1a2e", "#ffffff"])
 		row.update(
 			{
-				"logo": f"/assets/india_banking/assets/bank-logos/{row.get('bank_name').replace(' ', '_')}.png",
+				"bank_name": bank_name,
 				"primary_color": colors[0],
 				"secondary_color": colors[1],
 			}
 		)
-		connected_bank_details.append(row)
+		if bank_name:
+			row.logo = f"/assets/india_banking/assets/bank-logos/{bank_name.replace(' ', '_')}.png"
 
-	return connected_bank_details
+	return connected_banks

@@ -15,6 +15,7 @@
   "payload",
   "response",
   "status_code",
+  "encrypted",
   "reference_doctype",
   "reference_docname"
  ],
@@ -57,6 +58,13 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Status Code"
+  },
+  {
+   "default": "0",
+   "fieldname": "encrypted",
+   "fieldtype": "Check",
+   "label": "Encrypted",
+   "read_only": 1
   },
   {
    "fieldname": "reference_doctype",

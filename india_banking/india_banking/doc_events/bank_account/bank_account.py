@@ -31,11 +31,22 @@ def validate(doc, method=None):
 	validate_ifsc_code(doc)
 	validate_unique_acc_no(doc)
 	update_party_transaction_currency(doc)
+	reset_approval_on_bank_change(doc)
 
 	if doc.branch_code and (
 		not doc.get_doc_before_save() or doc.has_value_changed("branch_code")
 	):
 		doc.bank_details_json = get_bank_details_from_branch_code(doc.branch_code)
+
+
+def reset_approval_on_bank_change(doc):
+	previous = doc.get_doc_before_save()
+	if not previous or previous.get("workflow_state") != "Approved":
+		return
+
+	bank_details = ("bank_account_no", "iban", "branch_code", "bank")
+	if any(cstr(doc.get(field)) != cstr(previous.get(field)) for field in bank_details):
+		doc.workflow_state = "Pending"
 
 
 def validate_unique_acc_no(doc):

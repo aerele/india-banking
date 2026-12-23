@@ -11,15 +11,6 @@
 			<span class="bank-name">{{ bank.bank_name }}</span>
 		</div>
 
-		<!-- account number -->
-		<div class="account-number">
-			<span>
-				{{ showNumber ? bank.account_number : maskedAccountNumber }}
-			</span>
-
-			<span class="eye" @click.stop="toggleNumber">👁</span>
-		</div>
-
 		<!-- footer -->
 		<div class="card-footer">
 			<div class="footer-item">
@@ -42,18 +33,13 @@ const props = defineProps({
 	bank: Object,
 });
 
-const showNumber = ref(false);
 const selected = ref(false);
-
-const toggleNumber = () => (showNumber.value = !showNumber.value);
 
 const selectCard = () => {
 	selected.value = true;
 	setTimeout(() => (selected.value = false), 180);
 	frappe.set_route("Form", "Bank Account", props.bank.name);
 };
-
-const maskedAccountNumber = computed(() => props.bank.account_number.replace(/\d(?=\d{4})/g, "•"));
 
 const initials = computed(() =>
 	(props.bank.bank_name || "")
@@ -126,19 +112,6 @@ const cardGradient = computed(() => {
 .card-header {
 	font-weight: 600;
 	font-size: 15px;
-}
-
-.account-number {
-	margin-top: 26px;
-	font-size: 18px;
-	letter-spacing: 2px;
-	display: flex;
-	justify-content: space-between;
-}
-
-.eye {
-	cursor: pointer;
-	opacity: 0.8;
 }
 
 .card-footer {

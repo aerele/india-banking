@@ -26,9 +26,15 @@ class IndiaBankingRequestLog(Document):
 		):
 			return
 
-		for field in LOG_FIELDS:
-			self.set(field, encrypt_log_data(self.get(field)))
-		self.encrypted = 1
+		try:
+			values = {field: encrypt_log_data(self.get(field)) for field in LOG_FIELDS}
+		except Exception:
+			# Keep the original request and response text if encryption fails.
+			self.encrypted = 0
+		else:
+			for field, value in values.items():
+				self.set(field, value)
+			self.encrypted = 1
 
 	@frappe.whitelist()
 	def decrypt_log(self):

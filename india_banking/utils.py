@@ -16,6 +16,7 @@ def get_allowed_payment_doctypes():
 
 @frappe.whitelist()
 def get_bulk_transaction_banks():
+	frappe.has_permission("India Banking Connector", "read", throw=True)
 	return BULK_TRANSACTION_ENABLED_BANK
 
 

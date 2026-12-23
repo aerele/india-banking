@@ -402,6 +402,7 @@ def get_mode_of_transfer(
 					"maximum_limit": [">", amount],
 					"is_bank_specific": 0,
 					"disabled": 0,
+					"mode": ["!=", "IMPS"],  # never auto-select IMPS
 				},
 				order_by="priority asc",
 			)

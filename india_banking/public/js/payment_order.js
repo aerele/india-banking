@@ -300,7 +300,7 @@ frappe.ui.form.on("Payment Order", {
 				paid_amount_after_tax: "",
 			},
 			get_query_filters: {
-				docstatus: 1,
+				docstatus: 0,
 				existing_payment_entries: existing_payment_entries,
 				source_doctype: ["!=", "Payment Request"],
 				payment_type: "Pay",

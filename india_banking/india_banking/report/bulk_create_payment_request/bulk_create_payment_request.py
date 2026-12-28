@@ -590,9 +590,8 @@ def create_bulk_payment_request_for_order(orders, filters=None):
 		frappe.msgprint("No more outstanding invoice to Pay")
 
 
-@frappe.whitelist(allow_guest=True)
 def make_payment_request(**args):
-	"""Make payment request"""
+	"""Make a payment request for the bulk reports. Internal function."""
 
 	args = frappe._dict(args)
 

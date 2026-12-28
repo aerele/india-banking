@@ -13,6 +13,7 @@
   "column_break_sstt",
   "allowed_payment_doctypes",
   "show_bank_balance_in_payment_order",
+  "encrypt_log",
   "bank_account_section",
   "enable_bank_account_workflow",
   "enable_unique_account_no",
@@ -98,6 +99,13 @@
    "fieldname": "show_bank_balance_in_payment_order",
    "fieldtype": "Check",
    "label": "Show Bank Balance in Payment Order"
+  },
+  {
+   "default": "1",
+   "description": "Encrypt request and response details stored in India Banking Request Log.",
+   "fieldname": "encrypt_log",
+   "fieldtype": "Check",
+   "label": "Encrypt Request Logs"
   }
  ],
  "index_web_pages_for_search": 1,

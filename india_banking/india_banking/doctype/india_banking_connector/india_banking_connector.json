@@ -37,6 +37,7 @@
   "batch_size",
   "last_execution",
   "create_payment_after_success",
+  "submit_payment_entry_on_utr",
   "status_configuration_column",
   "auto_update_payment_status",
   "status_check_at",
@@ -260,6 +261,13 @@
    "fieldname": "auto_update_posting_date_as_payment_date",
    "fieldtype": "Check",
    "label": "Auto Update Posting Date as Payment Date"
+  },
+  {
+   "default": "0",
+   "description": "If enabled, Payment Entry will remain in Draft until UTR is received for this bank connector.",
+   "fieldname": "submit_payment_entry_on_utr",
+   "fieldtype": "Check",
+   "label": "Submit Payment Entry on UTR"
   },
   {
    "default": "0",

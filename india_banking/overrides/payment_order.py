@@ -351,14 +351,26 @@ def get_party_summary(
 		summary_line_item = {
 			k: v for k, v in zip(_get_unique_key(summarise_field_only=True), key)
 		}
-		party_bank = frappe.db.get_value(
-			"Bank Account", summary_line_item["bank_account"], "bank"
+		party_bank_details = (
+			frappe.db.get_value(
+				"Bank Account",
+				summary_line_item.get("bank_account"),
+				["bank", "bank_account_no", "branch_code", "account_name", "email"],
+				as_dict=True,
+			)
+			or {}
 		)
+		party_bank = party_bank_details.get("bank")
 		company_bank = frappe.db.get_value("Bank Account", company_bank_account, "bank")
 
 		summary_line_item.update(
 			{
 				"amount": val.get("amount"),
+				"bank": party_bank,
+				"bank_account_no": party_bank_details.get("bank_account_no"),
+				"branch_code": party_bank_details.get("branch_code"),
+				"account_name": party_bank_details.get("account_name"),
+				"email": party_bank_details.get("email"),
 				"mode_of_transfer": get_mode_of_transfer(
 					val.get("amount"),
 					party_bank,
